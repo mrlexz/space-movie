@@ -17,8 +17,9 @@ export default {
         },
       },
       fontFamily: {
-        display: ["'Bebas Neue'", "cursive"],
-        body: ["'DM Sans'", "sans-serif"],
+        sans: ["'Mali'", "sans-serif"],
+        display: ["'Mali'", "sans-serif"],
+        body: ["'Mali'", "sans-serif"],
       },
       backgroundImage: {
         "cinema-gradient": "linear-gradient(to right, #0a0a0f 30%, transparent 100%)",

@@ -16,19 +16,20 @@ export default function Footer() {
               <span className="font-display text-2xl text-white tracking-wider">SPACEMOVIE</span>
             </div>
             <p className="text-cinema-sub text-sm leading-relaxed max-w-xs">
-              Your ultimate destination for movies, TV shows, and anime. Discover, explore, and enjoy the best of cinema.
+              Nền tảng xem phim trực tuyến miễn phí chất lượng cao: phim lẻ, phim bộ, hoạt hình và TV Shows cập nhật mỗi ngày.
             </p>
           </div>
 
           {/* Links */}
           <div>
-            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">Browse</h4>
+            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">Danh mục</h4>
             <ul className="space-y-2">
               {[
-                { label: "Movies", to: "/movies" },
-                { label: "TV Shows", to: "/tv" },
-                { label: "Top Rated", to: "/top-rated" },
-                { label: "Anime", to: "/anime" },
+                { label: "Phim Lẻ", to: "/movies" },
+                { label: "Phim Bộ", to: "/tv" },
+                { label: "Hoạt Hình", to: "/anime" },
+                { label: "TV Shows", to: "/tv-shows" },
+                { label: "Top IMDB", to: "/top-rated" },
               ].map((item) => (
                 <li key={item.to}>
                   <Link to={item.to} className="text-cinema-sub text-sm hover:text-white transition-colors">
@@ -40,13 +41,19 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">Info</h4>
+            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">Ngôn ngữ</h4>
             <ul className="space-y-2">
-              {["About", "Privacy Policy", "Terms of Service", "Contact"].map((item) => (
-                <li key={item}>
-                  <span className="text-cinema-sub text-sm hover:text-white transition-colors cursor-pointer">
-                    {item}
-                  </span>
+              {[
+                { label: "Phim Vietsub", to: "/vietsub" },
+                { label: "Phim Thuyết Minh", to: "/thuyet-minh" },
+                { label: "Phim Lồng Tiếng", to: "/long-tieng" },
+                { label: "Phim yêu thích", to: "/favorites" },
+                { label: "Tìm kiếm nâng cao", to: "/search" },
+              ].map((item) => (
+                <li key={item.to}>
+                  <Link to={item.to} className="text-cinema-sub text-sm hover:text-white transition-colors">
+                    {item.label}
+                  </Link>
                 </li>
               ))}
             </ul>

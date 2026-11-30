@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { Helmet } from "react-helmet-async";
 import HeroSlider from "../components/movie/HeroSlider";
 import MovieSection from "../components/movie/MovieSection";
+import ContinueWatchingSection from "../components/movie/ContinueWatchingSection";
 import { useFetch } from "../hooks/useMovies";
 import movieService from "../services/movieService";
 
@@ -21,8 +22,8 @@ export default function HomePage() {
   return (
     <>
       <Helmet>
-        <title>SPACEMOVIE — Watch Movies & TV Shows</title>
-        <meta name="description" content="Discover and watch the best movies, TV shows, and anime on SPACEMOVIE." />
+        <title>SPACEMOVIE — Xem Phim Lẻ, Phim Bộ & Hoạt Hình Online</title>
+        <meta name="description" content="Khám phá và xem phim lẻ, phim bộ, hoạt hình, TV Shows chất lượng cao tại SPACEMOVIE." />
       </Helmet>
 
       {/* Hero */}
@@ -30,15 +31,17 @@ export default function HomePage() {
 
       {/* Sections */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <ContinueWatchingSection />
+
         <MovieSection
-          title="Trending Now"
+          title="Mới cập nhật"
           movies={trendingData}
           loading={tl}
           viewAllLink="/movies"
         />
 
-        {/* <MovieSection
-          title="Latest Movies"
+        <MovieSection
+          title="Phim Lẻ mới"
           movies={popularData?.results}
           loading={pl}
           viewAllLink="/movies"
@@ -46,15 +49,15 @@ export default function HomePage() {
         />
 
         <MovieSection
-          title="TV Series"
+          title="Phim Bộ mới"
           movies={tvData?.results}
           loading={tvl}
           viewAllLink="/tv"
           accentColor="blue-500"
-        /> */}
+        />
 
         <MovieSection
-          title="Anime"
+          title="Hoạt Hình"
           movies={animeData?.results}
           loading={al}
           viewAllLink="/anime"

@@ -8,15 +8,30 @@ export const POSTER_URL = 'https://phimimg.com'
 // ============================================================
 const BASE_URL = "https://phimapi.com";
 export const CDN_IMAGE = (url) => {
-  const flatUrl = url?.includes(POSTER_URL) ? url : `${POSTER_URL}/${url}`;
-  const res = flatUrl ? flatUrl : `https://phimapi.com/image.php?url=${encodeURIComponent(flatUrl)}`
-  return res
+  if (!url) return null;
+  if (url.startsWith("data:")) return url;
+  return /^https?:\/\//i.test(url)
+    ? url
+    : `${POSTER_URL}/${url.replace(/^\/+/, "")}`;
 };
 
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 12000,
 });
+
+const extractYoutubeId = (url) => {
+  if (!url || typeof url !== "string") return null;
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  return match ? match[1] : null;
+};
+
+const cleanStringList = (arr) =>
+  Array.isArray(arr)
+    ? arr.map((s) => (typeof s === "string" ? s.trim() : "")).filter(Boolean)
+    : [];
 
 // ============================================================
 // Normalizer — KKPhim item → format chung của app
@@ -34,9 +49,9 @@ export const normalizeMovie = (item) => ({
   vote_count: item.tmdb?.vote_count || 0,
   release_date: item.year ? `${item.year}-01-01` : null,
   year: item.year,
-  genres: item.category?.map((c) => ({ id: c.id, name: c.name, slug: c.slug })) || [],
-  genre_ids: item.category?.map((c) => c.id) || [],
-  countries: item.country?.map((c) => ({ name: c.name, slug: c.slug })) || [],
+  genres: item.category?.map((c) => ({ id: c.id || c.slug, name: c.name, slug: c.slug })) || [],
+  genre_ids: item.category?.map((c) => c.id || c.slug) || [],
+  countries: item.country?.map((c) => ({ id: c.id || c.slug, name: c.name, slug: c.slug })) || [],
   media_type: item.type === "single" ? "movie" : "tv",
   type: item.type,
   episode_current: item.episode_current || "",
@@ -46,17 +61,22 @@ export const normalizeMovie = (item) => ({
   quality: item.quality || "",
   time: item.time || "",
   tmdb_id: item.tmdb?.id || null,
-  actor: item.actor || [],
-  director: item.director || [],
+  actor: cleanStringList(item.actor),
+  director: cleanStringList(item.director),
 });
 
-const normalizeDetail = (data) => ({
-  ...normalizeMovie(data.movie || data),
-  episodes: data.episodes || [],
-  trailer_url: data.movie?.trailer_url || null,
-  chieurap: data.movie?.chieurap || false,
-  tagline: data.movie?.content?.slice(0, 100) || "",
-});
+const normalizeDetail = (data) => {
+  const movie = data.movie || data;
+  const trailerUrl = movie?.trailer_url || null;
+  return {
+    ...normalizeMovie(movie),
+    episodes: data.episodes || [],
+    trailer_url: trailerUrl,
+    trailerKey: extractYoutubeId(trailerUrl),
+    chieurap: Boolean(movie?.chieurap),
+    tagline: movie?.origin_name && movie?.origin_name !== movie?.name ? movie.origin_name : "",
+  };
+};
 
 const parsePagination = (data) => {
   const pagination = data?.data?.params?.pagination || {};
@@ -66,8 +86,13 @@ const parsePagination = (data) => {
     total_pages: pagination.totalPages || 1,
     total_items: pagination.totalItems || items.length,
     current_page: pagination.currentPage || 1,
+    title_page: data?.data?.titlePage || "",
   };
 };
+
+// In-memory cache for static taxonomy lists
+let cachedCategories = null;
+let cachedCountries = null;
 
 // Mock fallbacks
 const mockFallback = (arr, type = "movie") => ({
@@ -80,10 +105,18 @@ const mockFallback = (arr, type = "movie") => ({
 // ============================================================
 const movieService = {
 
-  // 1. Phim mới cập nhật — GET /danh-sach/phim-moi-cap-nhat?page=
+  // 1. Phim mới cập nhật (v3 — đầy đủ metadata quality, lang, episode, category, country)
+  //    GET /danh-sach/phim-moi-cap-nhat-v3?page=
   getNewUpdated: async (page = 1) => {
     try {
-      const { data } = await api.get(`/danh-sach/phim-moi-cap-nhat?page=${page}`);
+      let data;
+      try {
+        const res = await api.get(`/danh-sach/phim-moi-cap-nhat-v3?page=${page}`);
+        data = res.data;
+      } catch {
+        const res = await api.get(`/danh-sach/phim-moi-cap-nhat?page=${page}`);
+        data = res.data;
+      }
       const items = data?.items || [];
       const pagination = data?.pagination || {};
       return {
@@ -139,6 +172,9 @@ const movieService = {
   getPhimBo:        (page, opts) => movieService.getList("phim-bo", page, opts),
   getTVShows:       (page, opts) => movieService.getList("tv-shows", page, opts),
   getAnime:         (page, opts) => movieService.getList("hoat-hinh", page, opts),
+  getVietsub:       (page, opts) => movieService.getList("phim-vietsub", page, opts),
+  getThuyetMinh:    (page, opts) => movieService.getList("phim-thuyet-minh", page, opts),
+  getLongTieng:     (page, opts) => movieService.getList("phim-long-tieng", page, opts),
 
   // Top rated — sort theo vote_average từ dữ liệu mới nhất
   getTopRated: async (page = 1) => {
@@ -177,9 +213,18 @@ const movieService = {
 
   // 4. Tìm kiếm — GET /v1/api/tim-kiem?keyword=&page=&limit=
   search: async (keyword, page = 1, options = {}) => {
-    const { limit = 24, category = "", country = "", year = "" } = options;
+    const {
+      limit = 24,
+      sort_field = "modified.time",
+      sort_type = "desc",
+      sort_lang = "",
+      category = "",
+      country = "",
+      year = "",
+    } = options;
     try {
-      const params = new URLSearchParams({ keyword, page, limit });
+      const params = new URLSearchParams({ keyword, page, limit, sort_field, sort_type });
+      if (sort_lang) params.append("sort_lang", sort_lang);
       if (category) params.append("category", category);
       if (country) params.append("country", country);
       if (year) params.append("year", year);
@@ -200,16 +245,26 @@ const movieService = {
 
   // 5. Thể loại — GET /the-loai & /v1/api/the-loai/{slug}
   getCategories: async () => {
+    if (cachedCategories) return cachedCategories;
     try {
       const { data } = await api.get("/the-loai");
-      return Array.isArray(data) ? data : [];
+      cachedCategories = Array.isArray(data) ? data : [];
+      return cachedCategories;
     } catch { return []; }
   },
 
   getByCategory: async (categorySlug, page = 1, options = {}) => {
-    const { limit = 24, country = "", year = "", sort_field = "modified.time", sort_type = "desc" } = options;
+    const {
+      limit = 24,
+      country = "",
+      year = "",
+      sort_lang = "",
+      sort_field = "modified.time",
+      sort_type = "desc",
+    } = options;
     try {
       const params = new URLSearchParams({ page, limit, sort_field, sort_type });
+      if (sort_lang) params.append("sort_lang", sort_lang);
       if (country) params.append("country", country);
       if (year) params.append("year", year);
       const { data } = await api.get(`/v1/api/the-loai/${categorySlug}?${params}`);
@@ -219,16 +274,26 @@ const movieService = {
 
   // 6. Quốc gia — GET /quoc-gia & /v1/api/quoc-gia/{slug}
   getCountries: async () => {
+    if (cachedCountries) return cachedCountries;
     try {
       const { data } = await api.get("/quoc-gia");
-      return Array.isArray(data) ? data : [];
+      cachedCountries = Array.isArray(data) ? data : [];
+      return cachedCountries;
     } catch { return []; }
   },
 
   getByCountry: async (countrySlug, page = 1, options = {}) => {
-    const { limit = 24, category = "", year = "", sort_field = "modified.time", sort_type = "desc" } = options;
+    const {
+      limit = 24,
+      category = "",
+      year = "",
+      sort_lang = "",
+      sort_field = "modified.time",
+      sort_type = "desc",
+    } = options;
     try {
       const params = new URLSearchParams({ page, limit, sort_field, sort_type });
+      if (sort_lang) params.append("sort_lang", sort_lang);
       if (category) params.append("category", category);
       if (year) params.append("year", year);
       const { data } = await api.get(`/v1/api/quoc-gia/${countrySlug}?${params}`);
@@ -238,9 +303,17 @@ const movieService = {
 
   // 7. Năm phát hành — GET /v1/api/nam/{year}
   getByYear: async (year, page = 1, options = {}) => {
-    const { limit = 24, category = "", country = "", sort_field = "modified.time", sort_type = "desc" } = options;
+    const {
+      limit = 24,
+      category = "",
+      country = "",
+      sort_lang = "",
+      sort_field = "modified.time",
+      sort_type = "desc",
+    } = options;
     try {
       const params = new URLSearchParams({ page, limit, sort_field, sort_type });
+      if (sort_lang) params.append("sort_lang", sort_lang);
       if (category) params.append("category", category);
       if (country) params.append("country", country);
       const { data } = await api.get(`/v1/api/nam/${year}?${params}`);

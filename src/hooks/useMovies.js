@@ -48,35 +48,48 @@ export function usePaginatedMovies(fetchFn, initialPage = 1) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const [totalItems, setTotalItems] = useState(0);
+  const [titlePage, setTitlePage] = useState("");
   const [error, setError] = useState(null);
+  const requestIdRef = useRef(0);
 
   const fetchMovies = useCallback(
     async (pageNum, append = false) => {
+      const currentRequestId = ++requestIdRef.current;
       try {
         if (pageNum === 1) setLoading(true);
         else setLoadingMore(true);
 
         const result = await fetchFn(pageNum);
+        if (currentRequestId !== requestIdRef.current) return;
+
         if (append) {
           setMovies((prev) => [...prev, ...result.results]);
         } else {
           setMovies(result.results);
+          setTotalItems(result.total_items || result.results.length);
+          if (result.title_page) setTitlePage(result.title_page);
         }
         setHasMore(pageNum < result.total_pages);
       } catch (err) {
-        setError(err.message);
+        if (currentRequestId === requestIdRef.current) {
+          setError(err.message);
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (currentRequestId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [fetchFn]
   );
 
   useEffect(() => {
     setMovies([]);
     setPage(1);
+    setTotalItems(0);
+    setTitlePage("");
     fetchMovies(1, false);
   }, [fetchMovies]);
 
@@ -86,7 +99,18 @@ export function usePaginatedMovies(fetchFn, initialPage = 1) {
     fetchMovies(nextPage, true);
   }, [page, fetchMovies]);
 
-  return { movies, loading, loadingMore, hasMore, error, loadMore };
+  return { movies, loading, loadingMore, hasMore, totalItems, titlePage, error, loadMore };
+}
+
+// Taxonomy hooks
+export function useCategories() {
+  const { data, loading } = useFetch(() => movieService.getCategories(), []);
+  return { categories: data || [], loading };
+}
+
+export function useCountries() {
+  const { data, loading } = useFetch(() => movieService.getCountries(), []);
+  return { countries: data || [], loading };
 }
 
 // Movie detail hook
@@ -97,17 +121,19 @@ export function useMovieDetail(id, type = "movie") {
   return useFetch(fetchFn, [id, type]);
 }
 
-// Search hook with debounce
-export function useSearch(query, page = 1) {
+// Search hook with debounce & optional filters
+export function useSearch(query, page = 1, options = null) {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [totalResults, setTotalResults] = useState(0);
   const debounceTimer = useRef(null);
+  const optionsKey = JSON.stringify(options || {});
 
   useEffect(() => {
-    if (!query || query.length < 2) {
+    if (!query || query.trim().length < 2) {
       setResults([]);
       setTotalResults(0);
+      setLoading(false);
       return;
     }
 
@@ -115,9 +141,10 @@ export function useSearch(query, page = 1) {
     debounceTimer.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const data = await movieService.search(query, page);
-        setResults(data.results);
-        setTotalResults(data.total_results);
+        const parsedOptions = optionsKey ? JSON.parse(optionsKey) : {};
+        const data = await movieService.search(query.trim(), page, parsedOptions);
+        setResults(data.results || []);
+        setTotalResults(data.total_items ?? data.total_results ?? data.results?.length ?? 0);
       } catch (err) {
         console.error(err);
       } finally {
@@ -126,7 +153,7 @@ export function useSearch(query, page = 1) {
     }, 400);
 
     return () => clearTimeout(debounceTimer.current);
-  }, [query, page]);
+  }, [query, page, optionsKey]);
 
   return { results, loading, totalResults };
 }

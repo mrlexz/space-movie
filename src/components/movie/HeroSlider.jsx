@@ -6,12 +6,6 @@ import { motion } from "framer-motion";
 import { useTrending } from "../../hooks/useMovies";
 import { HeroSkeleton } from "../ui/Skeleton";
 
-const GENRES_MAP = {
-  28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy",
-  18: "Drama", 27: "Horror", 878: "Sci-Fi", 53: "Thriller",
-  10765: "Sci-Fi & Fantasy", 10759: "Action & Adventure",
-};
-
 export default function HeroSlider() {
   const { data: movies, loading } = useTrending();
   const progressRef = useRef(null);
@@ -51,9 +45,10 @@ export default function HeroSlider() {
 }
 
 function HeroSlide({ movie, index }) {
-  const genres = movie.genre_ids?.slice(0, 3).map((id) => GENRES_MAP[id]).filter(Boolean) || [];
+  const genres = movie.genres?.slice(0, 3) || [];
   const isTV = movie.media_type === "tv";
-  const linkTo = `/${isTV ? "tv" : "movie"}/${movie.id}`;
+  const slug = movie.slug || movie.id;
+  const linkTo = `/${isTV ? "tv" : "movie"}/${slug}`;
 
   return (
     <div className="relative h-full">
@@ -78,19 +73,34 @@ function HeroSlide({ movie, index }) {
       <div className="relative z-10 h-full flex items-center">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
           <div className="max-w-xl">
-            {/* Top 10 badge */}
+            {/* Badges */}
             <motion.div
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.1 }}
-              className="flex items-center gap-2 mb-4"
+              className="flex items-center gap-2 flex-wrap mb-4"
             >
               <span className="bg-cinema-accent text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                #{index + 1} Trending
+                #{index + 1} Nổi bật
               </span>
-              <span className={`badge ${isTV ? "bg-blue-500/30 text-blue-400 border border-blue-500/30" : "bg-cinema-accent/20 text-cinema-accent border border-cinema-accent/30"}`}>
-                {isTV ? "TV Show" : "Movie"}
+              <span className={`badge ${isTV ? "bg-blue-500/30 text-blue-300 border border-blue-500/30" : "bg-cinema-accent/20 text-cinema-accent border border-cinema-accent/30"}`}>
+                {isTV ? "Phim bộ" : "Phim lẻ"}
               </span>
+              {movie.quality && (
+                <span className="badge bg-white/15 text-white border border-white/20">
+                  {movie.quality}
+                </span>
+              )}
+              {movie.lang && (
+                <span className="badge bg-purple-500/30 text-purple-200 border border-purple-400/30">
+                  {movie.lang}
+                </span>
+              )}
+              {movie.episode_current && (
+                <span className="badge bg-cinema-gold/20 text-cinema-gold border border-cinema-gold/30">
+                  {movie.episode_current}
+                </span>
+              )}
             </motion.div>
 
             {/* Title */}
@@ -98,7 +108,7 @@ function HeroSlide({ movie, index }) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="font-display text-5xl sm:text-6xl lg:text-7xl text-white leading-none tracking-wide text-shadow mb-4"
+              className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight tracking-wide text-shadow mb-4"
             >
               {movie.title}
             </motion.h1>
@@ -108,7 +118,7 @@ function HeroSlide({ movie, index }) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className="flex items-center gap-4 mb-4"
+              className="flex items-center gap-3 flex-wrap mb-4"
             >
               {movie.vote_average > 0 && (
                 <div className="flex items-center gap-1.5 bg-cinema-gold/10 border border-cinema-gold/30 rounded-full px-3 py-1">
@@ -118,23 +128,27 @@ function HeroSlide({ movie, index }) {
                   <span className="text-cinema-gold font-bold text-sm">{movie.vote_average.toFixed(1)}</span>
                 </div>
               )}
-              {movie.release_date && (
-                <span className="text-cinema-sub text-sm">{movie.release_date.slice(0, 4)}</span>
+              {(movie.year || movie.release_date) && (
+                <span className="text-cinema-sub text-sm">{movie.year || movie.release_date.slice(0, 4)}</span>
               )}
               {genres.map((g) => (
-                <span key={g} className="text-cinema-sub text-sm border-l border-cinema-sub/30 pl-4">{g}</span>
+                <span key={g.slug || g.name} className="text-cinema-sub text-sm border-l border-cinema-sub/30 pl-3">
+                  {g.name}
+                </span>
               ))}
             </motion.div>
 
             {/* Overview */}
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-              className="text-cinema-sub leading-relaxed line-clamp-3 mb-8 text-sm sm:text-base"
-            >
-              {movie.overview}
-            </motion.p>
+            {movie.overview && (
+              <motion.p
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.4 }}
+                className="text-cinema-sub leading-relaxed line-clamp-3 mb-8 text-sm sm:text-base"
+              >
+                {movie.overview}
+              </motion.p>
+            )}
 
             {/* Actions */}
             <motion.div
@@ -143,17 +157,17 @@ function HeroSlide({ movie, index }) {
               transition={{ delay: 0.5 }}
               className="flex items-center gap-3 flex-wrap"
             >
-              <Link to={`/watch/${isTV ? "tv" : "movie"}/${movie.id}`} className="btn-primary text-sm">
+              <Link to={`/watch/${isTV ? "tv" : "movie"}/${slug}`} className="btn-primary text-sm">
                 <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M8 5v14l11-7z" />
                 </svg>
-                Watch Now
+                Xem ngay
               </Link>
               <Link to={linkTo} className="btn-secondary text-sm">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                More Info
+                Chi tiết
               </Link>
             </motion.div>
           </div>
