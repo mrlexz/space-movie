@@ -5,11 +5,14 @@ import { motion } from "framer-motion";
 import { useMovieDetail } from "../hooks/useMovies";
 import { useFavorites } from "../hooks/useUserData";
 import { saveWatchProgress, getSavedEpisodeTime } from "../utils/storage";
+import { loadSubSettings, saveSubSettings } from "../utils/subtitles";
 import VideoPlayer from "../components/movie/VideoPlayer";
+import SubtitlePanel from "../components/movie/SubtitlePanel";
 import MovieCard from "../components/movie/MovieCard";
 import movieService from "../services/movieService";
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const EMPTY_SUB_TRACK = { name: "", cues: [], enabled: true, offset: 0, sourceUrl: "" };
 
 export default function WatchPage() {
   const { type, id } = useParams();
@@ -39,6 +42,15 @@ export default function WatchPage() {
   const [cinemaMode, setCinemaMode] = useState(false);
   const [epSearch, setEpSearch] = useState("");
   const [similarMovies, setSimilarMovies] = useState([]);
+  const [subPanelOpen, setSubPanelOpen] = useState(false);
+  const [sub1, setSub1] = useState(EMPTY_SUB_TRACK);
+  const [sub2, setSub2] = useState(EMPTY_SUB_TRACK);
+  const [subSettings, setSubSettings] = useState(() => loadSubSettings());
+
+  const handleUpdateSubSettings = (next) => {
+    setSubSettings(next);
+    saveSubSettings(next);
+  };
 
   if (prevId !== id) {
     setPrevId(id);
@@ -47,6 +59,8 @@ export default function WatchPage() {
     setPlayerMode("hls");
     setEpSearch("");
     setSimilarMovies([]);
+    setSub1(EMPTY_SUB_TRACK);
+    setSub2(EMPTY_SUB_TRACK);
   }
 
   const safeServerIdx = serverIdx < servers.length ? serverIdx : 0;
@@ -78,6 +92,8 @@ export default function WatchPage() {
     setServerIdx(idx);
     setEpisodeSlug(null);
     setPlayerMode("hls");
+    setSub1(EMPTY_SUB_TRACK);
+    setSub2(EMPTY_SUB_TRACK);
     setSearchParams({ sv: String(idx) }, { replace: true });
   };
 
@@ -85,6 +101,8 @@ export default function WatchPage() {
     (slug) => {
       setEpisodeSlug(slug);
       setPlayerMode("hls");
+      setSub1(EMPTY_SUB_TRACK);
+      setSub2(EMPTY_SUB_TRACK);
       setSearchParams({ sv: String(safeServerIdx), ep: slug }, { replace: true });
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
@@ -229,6 +247,9 @@ export default function WatchPage() {
                   initialTime={initialTime}
                   title={activeEpisode?.name || movie?.title || "Trình phát phim"}
                   poster={movie?.backdrop_path || ""}
+                  sub1={sub1}
+                  sub2={sub2}
+                  subSettings={subSettings}
                   onFallbackEmbed={() => setPlayerMode("embed")}
                   onProgress={handleProgress}
                   onEnded={handleEnded}
@@ -296,6 +317,20 @@ export default function WatchPage() {
             <div className="flex items-center gap-2 flex-wrap">
               {effectiveMode === "hls" && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setSubPanelOpen((v) => !v)}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm border transition-colors ${
+                      subPanelOpen || sub1.cues.length > 0 || sub2.cues.length > 0
+                        ? "bg-cinema-accent/20 text-cinema-accent border-cinema-accent/40 font-semibold"
+                        : "bg-cinema-card text-cinema-sub border-cinema-border hover:text-white"
+                    }`}
+                  >
+                    CC Song ngữ
+                    {(sub1.cues.length > 0 || sub2.cues.length > 0) &&
+                      ` (${(sub1.cues.length > 0 ? 1 : 0) + (sub2.cues.length > 0 ? 1 : 0)})`}
+                  </button>
+
                   <select
                     aria-label="Tốc độ phát"
                     value={playbackRate}
@@ -353,6 +388,23 @@ export default function WatchPage() {
             </div>
           </div>
         </div>
+
+        {/* Dual Subtitle Panel */}
+        {subPanelOpen && effectiveMode === "hls" && (
+          <div className={`relative ${cinemaMode ? "z-40" : ""}`}>
+            <SubtitlePanel
+              key={`${id}-${activeEpisode?.slug || "ep"}`}
+              movie={movie}
+              activeEpisode={activeEpisode}
+              sub1={sub1}
+              sub2={sub2}
+              onChangeSub1={setSub1}
+              onChangeSub2={setSub2}
+              settings={subSettings}
+              onChangeSettings={handleUpdateSubSettings}
+            />
+          </div>
+        )}
 
         {/* Movie Info below player */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

@@ -61,6 +61,8 @@ export const normalizeMovie = (item) => ({
   quality: item.quality || "",
   time: item.time || "",
   tmdb_id: item.tmdb?.id || null,
+  tmdb_season: item.tmdb?.season || 1,
+  tmdb_type: item.tmdb?.type || null,
   actor: cleanStringList(item.actor),
   director: cleanStringList(item.director),
 });
